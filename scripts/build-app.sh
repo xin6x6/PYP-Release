@@ -1,6 +1,13 @@
 #!/bin/sh
 set -eu
 
+set_bundle_version() {
+    if [ -n "${PYP_RELEASE_VERSION:-}" ]; then
+        /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PYP_RELEASE_VERSION" "$1"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${PYP_RELEASE_BUILD:?Missing release build number}" "$1"
+    fi
+}
+
 cd "$(dirname "$0")/.."
 swift build -c release --product PYP
 bin_dir=$(swift build -c release --show-bin-path)
@@ -40,6 +47,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+set_bundle_version "$app/Contents/Info.plist"
 # Accessibility permission is tied to the code signature. An ad-hoc signature changes with every build,
 # so macOS would forget the grant. Sign with a stable identity: PYP_SIGN_IDENTITY, else the first
 # Developer ID Application or Apple Development certificate in the keychain, else ad-hoc as a last resort.
@@ -83,6 +91,7 @@ if [ -n "$app_profile" ] || [ -n "$provider_profile" ]; then
     mkdir -p "$extension/Contents/MacOS"
     cp "$bin_dir/PYPKillSwitchExtension" "$extension/Contents/MacOS/$provider_id"
     cp scripts/kill-switch/Info.plist "$extension/Contents/Info.plist"
+    set_bundle_version "$extension/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :NetworkExtension:NEMachServiceName $team.app.petyourpet.pyp.killswitch.proxy" "$extension/Contents/Info.plist"
     cp "$provider_profile" "$extension/Contents/embedded.provisionprofile"
     cp "$app_profile" "$app/Contents/embedded.provisionprofile"
